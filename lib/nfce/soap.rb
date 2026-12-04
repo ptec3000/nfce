@@ -14,9 +14,12 @@ module Nfce
       doc.to_xml(save_with: SAVE).strip
     end
 
-    def self.envelope(payload, service)
+    # A Distribuição DF-e põe o nfeDadosMsg dentro do elemento da operação (wrapper: "nfeDistDFeInteresse").
+    def self.envelope(payload, service, wrapper: nil)
       namespace = "#{NFE}/wsdl/#{service}"
-      %(<soap:Envelope xmlns:soap="#{SOAP}"><soap:Body><nfeDadosMsg xmlns="#{namespace}">#{compact(payload)}</nfeDadosMsg></soap:Body></soap:Envelope>)
+      message = %(<nfeDadosMsg xmlns="#{namespace}">#{compact(payload)}</nfeDadosMsg>)
+      message = %(<#{wrapper} xmlns="#{namespace}">#{message}</#{wrapper}>) if wrapper
+      %(<soap:Envelope xmlns:soap="#{SOAP}"><soap:Body>#{message}</soap:Body></soap:Envelope>)
     end
 
     def self.parse(body)
@@ -25,6 +28,15 @@ module Nfce
       return nil if doc.at_xpath("//soap:Fault", "soap" => SOAP)
 
       doc
+    rescue Nokogiri::XML::SyntaxError
+      nil
+    end
+
+    # Texto do soap:Fault (motivo do servidor), curto, para o log de quem chama; nil sem Fault.
+    def self.fault(body)
+      doc = Nokogiri::XML(body) { |config| config.nonet }
+      text = doc.at_xpath("//*[local-name()='Fault']//*[local-name()='Text' or local-name()='faultstring']")&.text
+      text&.gsub(/\s+/, " ")&.strip&.slice(0, 200)
     rescue Nokogiri::XML::SyntaxError
       nil
     end
